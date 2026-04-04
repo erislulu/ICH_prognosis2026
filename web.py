@@ -8,10 +8,8 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
-try:
-    import shap
-except Exception:
-    shap = None
+shap = None
+SHAP_IMPORT_ERROR: str | None = None
 
 st.set_page_config(
     page_title="Sex-specific ICH Prognosis Prediction Model",
@@ -275,8 +273,21 @@ def render_shap_force_plot(
     input_df: pd.DataFrame,
 ) -> None:
     st.subheader("SHAP Force Plot")
+    global shap
+    global SHAP_IMPORT_ERROR
+    if shap is None and SHAP_IMPORT_ERROR is None:
+        try:
+            import shap as _shap
+
+            shap = _shap
+        except Exception as exc:
+            SHAP_IMPORT_ERROR = str(exc)
+            shap = None
     if shap is None:
-        st.warning("SHAP is not installed in the current environment.")
+        msg = "SHAP is not available in the current environment."
+        if SHAP_IMPORT_ERROR:
+            msg = f"{msg} ({SHAP_IMPORT_ERROR})"
+        st.warning(msg)
         return
 
     if not hasattr(model, "predict_proba"):
@@ -448,4 +459,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-
