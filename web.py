@@ -1,4 +1,5 @@
-﻿import os
+import os
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -6,10 +7,6 @@ import joblib
 import numpy as np
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
-
-shap = None
-SHAP_IMPORT_ERROR: str | None = None
 
 st.set_page_config(
     page_title="Sex-specific ICH Prognosis Prediction Model",
@@ -48,7 +45,6 @@ FEMALE_FEATURES = [
 ]
 BINARY_FEATURES = {"IVH", "SAP"}
 SEX_LABELS = {"Male": "男性（Male）", "Female": "女性（Female）"}
-
 
 FEATURE_DESCRIPTIONS = {
     "Age": "年龄，岁 - Age",
@@ -141,100 +137,77 @@ def _find_model_step_with_model_path(model: Any) -> tuple[str | None, Any]:
     return None, None
 
 
-def _try_set_tabpfn_model_path(model: Any) -> str | None:
-    # Use a local cache dir by default; can be overridden by TABPFN_MODEL_DIR.
-    tabpfn_dir = os.getenv("TABPFN_MODEL_DIR", str(BASE_DIR / "tabpfn_models"))
+def _try_set_tabpfn_model_path(model: Any) -> str:
+    # 优先用官方更常见的缓存变量名；没有就落到当前目录下
+    tabpfn_dir = os.getenv("TABPFN_MODEL_CACHE_DIR") or os.getenv("TABPFN_MODEL_DIR") or str(BASE_DIR / "tabpfn_models")
     os.makedirs(tabpfn_dir, exist_ok=True)
 
     step_name, _ = _find_model_step_with_model_path(model)
     if step_name is not None:
-        model.set_params(**{f"{step_name}__model_path": tabpfn_dir})
-        return tabpfn_dir
+        try:
+            model.set_params(**{f"{step_name}__model_path": tabpfn_dir})
+        except Exception:
+            pass
 
     if hasattr(model, "get_params"):
         try:
             top_params = model.get_params(deep=False)
             if "model_path" in top_params:
                 model.set_params(model_path=tabpfn_dir)
-                return tabpfn_dir
         except Exception:
             pass
-    return None
+
+    return tabpfn_dir
 
 
-@st.cache_resource
-def load_model(model_file: str) -> tuple[Any, str | None]:
+@st.cache_resource(show_spinner=False)
+def load_model(model_file: str) -> tuple[Any, str, str]:
     model_path = BASE_DIR / model_file
     if not model_path.exists():
         raise FileNotFoundError(f"Model file not found: {model_path}")
+
     model = joblib.load(model_path)
     effective_model_dir = _try_set_tabpfn_model_path(model)
-    return model, effective_model_dir
+    model_type = type(model).__name__
+    return model, effective_model_dir, model_type
 
 
 def get_feature_stats(model_choice: str, feature: str) -> dict[str, float]:
     return HARD_CODED_FEATURE_STATS[model_choice][feature]
 
 
-@st.cache_data
-def build_background_data(model_choice: str, features: list[str], n_samples: int = 80) -> pd.DataFrame:
-    stats = HARD_CODED_FEATURE_STATS[model_choice]
-    rng = np.random.default_rng(42 if model_choice == "Male" else 43)
-    data: dict[str, np.ndarray] = {}
-    for f in features:
-        low = float(stats[f]["min"])
-        high = float(stats[f]["max"])
-        median = float(stats[f]["median"])
-        if high <= low:
-            vals = np.full(n_samples, median, dtype=float)
-        else:
-            vals = rng.uniform(low, high, size=n_samples).astype(float)
-            vals[0] = median
-            if n_samples > 1:
-                vals[1] = low
-            if n_samples > 2:
-                vals[2] = high
-        data[f] = vals
-    return pd.DataFrame(data)
-
-
 def predict_with_model(model: Any, input_df: pd.DataFrame) -> dict[str, Any]:
+    pred_array = model.predict(input_df)
+    pred = pred_array[0] if hasattr(pred_array, "__len__") else pred_array
+
     classes = None
     proba_vector = None
-
     if hasattr(model, "predict_proba"):
         proba = np.asarray(model.predict_proba(input_df))
         if proba.ndim == 2 and proba.shape[0] == 1:
             proba_vector = proba[0].astype(float)
             classes = getattr(model, "classes_", np.arange(proba_vector.shape[0]))
 
-    pred = model.predict(input_df)[0]
-
     result = {
         "prediction": pred,
         "classes": classes,
         "proba_vector": proba_vector,
-        "prob_class_1": None,
         "prob_class_0": None,
+        "prob_class_1": None,
     }
 
     if proba_vector is not None and classes is not None:
         class_list = list(classes)
-        if 1 in class_list:
-            idx_1 = class_list.index(1)
-            result["prob_class_1"] = float(proba_vector[idx_1])
         if 0 in class_list:
-            idx_0 = class_list.index(0)
-            result["prob_class_0"] = float(proba_vector[idx_0])
-        if (
-            result["prob_class_1"] is None
-            and result["prob_class_0"] is None
-            and proba_vector.shape[0] == 2
-        ):
+            result["prob_class_0"] = float(proba_vector[class_list.index(0)])
+        if 1 in class_list:
+            result["prob_class_1"] = float(proba_vector[class_list.index(1)])
+        if result["prob_class_0"] is None and result["prob_class_1"] is None and len(proba_vector) == 2:
             result["prob_class_0"] = float(proba_vector[0])
             result["prob_class_1"] = float(proba_vector[1])
 
     return result
+
 
 
 def format_class_label(value: Any) -> str:
@@ -244,104 +217,6 @@ def format_class_label(value: Any) -> str:
         return str(value)
     return CLASS_LABELS.get(ivalue, f"Class {ivalue}")
 
-
-def _predict_positive_class_probability(model: Any, features: list[str], data: Any) -> np.ndarray:
-    if isinstance(data, pd.DataFrame):
-        data_df = data.copy()
-    else:
-        data_df = pd.DataFrame(data, columns=features)
-
-    proba = np.asarray(model.predict_proba(data_df))
-    if proba.ndim == 1:
-        return proba.astype(float)
-
-    classes = getattr(model, "classes_", None)
-    if classes is not None:
-        class_list = list(classes)
-        if 1 in class_list:
-            return proba[:, class_list.index(1)].astype(float)
-
-    if proba.shape[1] >= 2:
-        return proba[:, 1].astype(float)
-    return proba[:, 0].astype(float)
-
-
-def render_shap_force_plot(
-    model: Any,
-    background_df: pd.DataFrame,
-    features: list[str],
-    input_df: pd.DataFrame,
-) -> None:
-    st.subheader("SHAP Force Plot")
-    global shap
-    global SHAP_IMPORT_ERROR
-    if shap is None and SHAP_IMPORT_ERROR is None:
-        try:
-            import shap as _shap
-
-            shap = _shap
-        except Exception as exc:
-            SHAP_IMPORT_ERROR = str(exc)
-            shap = None
-    if shap is None:
-        msg = "SHAP is not available in the current environment."
-        if SHAP_IMPORT_ERROR:
-            msg = f"{msg} ({SHAP_IMPORT_ERROR})"
-        st.warning(msg)
-        return
-
-    if not hasattr(model, "predict_proba"):
-        st.warning("Current model does not support `predict_proba`, so SHAP force plot is unavailable.")
-        return
-
-    background_df = background_df[features].dropna().copy()
-    if background_df.empty:
-        background_df = input_df.copy()
-
-    predict_fn = lambda x: _predict_positive_class_probability(model, features, x)
-    try:
-        with st.spinner("Computing SHAP force plot..."):
-            explainer = shap.KernelExplainer(predict_fn, background_df)
-            shap_values = explainer.shap_values(input_df, nsamples=120)
-
-        if isinstance(shap_values, list):
-            shap_row = np.asarray(shap_values[0])[0]
-        else:
-            shap_row = np.asarray(shap_values)[0]
-
-        expected_value = explainer.expected_value
-        if isinstance(expected_value, (list, np.ndarray)):
-            expected_value = float(np.asarray(expected_value).reshape(-1)[0])
-        else:
-            expected_value = float(expected_value)
-
-        # Force JS-based rendering; do not use matplotlib backend on cloud.
-        try:
-            force_plot = shap.force_plot(
-                expected_value,
-                shap_row,
-                input_df.iloc[0],
-                feature_names=features,
-                matplotlib=False,
-                show=False,
-            )
-        except TypeError:
-            # Compatibility with older/newer SHAP signatures.
-            force_plot = shap.force_plot(
-                expected_value,
-                shap_row,
-                input_df.iloc[0],
-                feature_names=features,
-                matplotlib=False,
-            )
-
-        if hasattr(force_plot, "html"):
-            html = f"<head>{shap.getjs()}</head><body>{force_plot.html()}</body>"
-            components.html(html, height=420, scrolling=False)
-        else:
-            st.warning("SHAP force plot object has no HTML renderer in this environment.")
-    except Exception as exc:
-        st.warning(f"Failed to generate SHAP force plot: {exc}")
 
 
 def render_sidebar(model_choice: str, config: dict[str, Any]) -> None:
@@ -354,10 +229,33 @@ def render_sidebar(model_choice: str, config: dict[str, Any]) -> None:
         st.sidebar.markdown(f"- **{f}**: {FEATURE_DESCRIPTIONS.get(f, f)}")
 
 
+
+def render_debug_panel(model: Any, model_file: str, model_dir: str, input_df: pd.DataFrame | None = None, result: dict[str, Any] | None = None) -> None:
+    with st.expander("Debug info", expanded=False):
+        st.write({
+            "model_file": model_file,
+            "model_type": type(model).__name__,
+            "model_dir": model_dir,
+            "cwd": os.getcwd(),
+            "python": os.sys.version,
+            "has_predict": hasattr(model, "predict"),
+            "has_predict_proba": hasattr(model, "predict_proba"),
+            "classes_": getattr(model, "classes_", None),
+        })
+        if input_df is not None:
+            st.markdown("**Input dataframe**")
+            st.dataframe(input_df, use_container_width=True)
+        if result is not None:
+            st.markdown("**Raw prediction output**")
+            st.write(result)
+
+
+
 def main() -> None:
     st.title(APP_TITLE)
     st.caption(APP_SUBTITLE_EN)
     st.caption(APP_SUBTITLE_ZH)
+    st.info("已移除 SHAP 解释图，先确保预测结果稳定输出。")
 
     model_choice = st.radio(
         "Sex",
@@ -368,15 +266,15 @@ def main() -> None:
     config = MODEL_CONFIG[model_choice]
     features = config["features"]
 
+    # 不再静默失败，直接把完整 traceback 打出来
     try:
-        model, tabpfn_dir = load_model(config["model_file"])
+        with st.spinner("Loading model..."):
+            model, tabpfn_dir, model_type = load_model(config["model_file"])
+        st.success(f"Model loaded: {model_type}")
     except Exception as exc:
-        st.error(f"Failed to load model: {exc}")
-        st.info(
-            "If you see `No module named tabpfn`, install the required runtime "
-            "dependencies for this model first."
-        )
-        return
+        st.error(f"Failed to load model: {repr(exc)}")
+        st.code(traceback.format_exc())
+        st.stop()
 
     render_sidebar(model_choice, config)
     st.subheader("Input Features")
@@ -392,8 +290,7 @@ def main() -> None:
             with cols[idx % 2]:
                 label = f"{feature} ({FEATURE_DESCRIPTIONS.get(feature, feature)})"
                 if feature in BINARY_FEATURES:
-                    label = f"{label} 无：0/ 有：1（No: 0/ Yes : 1）"
-                if feature in BINARY_FEATURES:
+                    label = f"{label} 无：0 / 有：1"
                     default_value = int(round(float(stat["median"])))
                     user_inputs[feature] = st.selectbox(
                         label=label,
@@ -413,20 +310,31 @@ def main() -> None:
         submitted = st.form_submit_button("Run Prediction", use_container_width=True)
 
     if not submitted:
-        return
+        render_debug_panel(model, config["model_file"], tabpfn_dir)
+        st.stop()
 
     input_df = pd.DataFrame([user_inputs], columns=features)
     for c in input_df.columns:
         input_df[c] = pd.to_numeric(input_df[c], errors="coerce")
+
     if input_df.isnull().any().any():
         st.error("Invalid numeric input detected. Please check all fields.")
-        return
+        st.dataframe(input_df, use_container_width=True)
+        st.stop()
+
+    st.markdown("### Prediction status")
+    status = st.empty()
+    status.info("Input collected. Starting prediction...")
 
     try:
         result = predict_with_model(model, input_df)
+        status.success("Prediction completed.")
     except Exception as exc:
-        st.error(f"Prediction failed: {exc}")
-        return
+        status.error("Prediction failed.")
+        st.error(f"Prediction failed: {repr(exc)}")
+        st.code(traceback.format_exc())
+        render_debug_panel(model, config["model_file"], tabpfn_dir, input_df=input_df)
+        st.stop()
 
     st.subheader("Prediction Result")
     st.metric("Predicted Outcome", format_class_label(result["prediction"]))
@@ -453,8 +361,7 @@ def main() -> None:
     else:
         st.warning("Model does not expose `predict_proba`; only class prediction is shown.")
 
-    # background_df = build_background_data(model_choice, features)
-    # render_shap_force_plot(model, background_df, features, input_df)
+    render_debug_panel(model, config["model_file"], tabpfn_dir, input_df=input_df, result=result)
 
 
 if __name__ == "__main__":
