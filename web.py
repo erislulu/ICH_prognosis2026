@@ -1,4 +1,4 @@
-import os
+﻿import os
 from pathlib import Path
 from typing import Any
 
@@ -19,8 +19,9 @@ st.set_page_config(
     layout="wide",
 )
 
-APP_TITLE = "Sex-specific ICH Prognosis Prediction Model"
-APP_SUBTITLE = "Switch between male and female models and run prognosis prediction."
+APP_TITLE = "Sex-specific ICH Prognosis Prediction Model  性别特异性脑出血预后预测模型"
+APP_SUBTITLE_EN = "Switch between male and female models and run prognosis prediction."
+APP_SUBTITLE_ZH = "选择性别并开始模型预测"
 CLASS_LABELS = {0: "Favorable outcome", 1: "Poor outcome"}
 
 MALE_FEATURES = [
@@ -47,21 +48,24 @@ FEMALE_FEATURES = [
     "AST",
     "SAP",
 ]
+BINARY_FEATURES = {"IVH", "SAP"}
+SEX_LABELS = {"Male": "男性（Male）", "Female": "女性（Female）"}
 
-FEATURE_LABELS = {
-    "Age": {"zh": "年龄，岁", "en": "Age"},
-    "NIHSS": {"zh": "NIHSS评分", "en": "NIHSS"},
-    "GCS": {"zh": "GCS评分", "en": "GCS"},
-    "SBP": {"zh": "入院收缩压，mm/Hg", "en": "SBP"},
-    "Hematoma Volume": {"zh": "血肿体积，ml", "en": "Hematoma Volume"},
-    "HB": {"zh": "血红蛋白，g/L", "en": "HB"},
-    "LYM": {"zh": "淋巴细胞计数,10^9/L", "en": "LYM"},
-    "NLR": {"zh": "中性粒细胞/淋巴细胞比值", "en": "NLR"},
-    "sCr": {"zh": "血肌酐，μmol/L", "en": "sCr"},
-    "IVH": {"zh": "脑室出血", "en": "IVH"},
-    "SAP": {"zh": "卒中相关性肺炎", "en": "SAP"},
-    "Time to CT": {"zh": "发病到CT检查时间，h", "en": "Time to CT"},
-    "AST": {"zh": "谷草转氨酶，U/L", "en": "AST"},
+
+FEATURE_DESCRIPTIONS = {
+    "Age": "年龄，岁 - Age",
+    "NIHSS": "NIHSS评分 - NIHSS",
+    "GCS": "GCS评分 - GCS",
+    "SBP": "入院收缩压，mm/Hg - SBP",
+    "Hematoma Volume": "血肿体积，ml - Hematoma Volume",
+    "HB": "血红蛋白，g/L - HB",
+    "LYM": "淋巴细胞计数,10^9/L - LYM",
+    "NLR": "中性粒细胞/淋巴细胞比值 - NLR",
+    "sCr": "血肌酐，μmol/L - sCr",
+    "IVH": "脑室出血 - IVH",
+    "SAP": "卒中相关性肺炎 - SAP",
+    "Time to CT": "发病到CT检查时间，h - Time to CT",
+    "AST": "谷草转氨酶，U/L - AST",
 }
 
 MODEL_CONFIG = {
@@ -79,37 +83,50 @@ BASE_DIR = Path(__file__).resolve().parent
 
 HARD_CODED_FEATURE_STATS = {
     "Male": {
-        "Age": {"min": 0.0, "max": 100.0, "median": 60.0, "step": 1.0},
-        "NIHSS": {"min": 0.0, "max": 42.0, "median": 10.0, "step": 1.0},
-        "GCS": {"min": 3.0, "max": 15.0, "median": 13.0, "step": 1.0},
-        "SBP": {"min": 60.0, "max": 250.0, "median": 140.0, "step": 1.0},
-        "Hematoma Volume": {"min": 0.0, "max": 200.0, "median": 15.0, "step": 0.1},
-        "HB": {"min": 50.0, "max": 200.0, "median": 130.0, "step": 1.0},
-        "LYM": {"min": 0.0, "max": 10.0, "median": 1.5, "step": 0.1},
-        "NLR": {"min": 0.0, "max": 100.0, "median": 5.0, "step": 0.1},
-        "sCr": {"min": 10.0, "max": 1500.0, "median": 80.0, "step": 1.0},
+        "Age": {"min": 18.0, "max": 92.0, "median": 61.0, "step": 1.0},
+        "NIHSS": {"min": 0.0, "max": 43.0, "median": 8.0, "step": 0.1},
+        "GCS": {"min": 2.0, "max": 15.0, "median": 14.0, "step": 1.0},
+        "SBP": {"min": 86.0, "max": 268.0, "median": 170.0, "step": 1.0},
+        "Hematoma Volume": {
+            "min": 0.06,
+            "max": 181.98,
+            "median": 11.810500000000001,
+            "step": 0.1,
+        },
+        "HB": {"min": 70.0, "max": 196.0, "median": 144.0, "step": 0.1},
+        "LYM": {"min": 0.06941, "max": 8.0837, "median": 1.102365, "step": 0.1},
+        "NLR": {
+            "min": 0.747645951035782,
+            "max": 85.7272727272727,
+            "median": 6.747862623310195,
+            "step": 0.1,
+        },
+        "sCr": {"min": 6.5, "max": 1407.0, "median": 74.0, "step": 0.1},
         "IVH": {"min": 0.0, "max": 1.0, "median": 0.0, "step": 1.0},
         "SAP": {"min": 0.0, "max": 1.0, "median": 0.0, "step": 1.0},
-        "Time to CT": {"min": 0.0, "max": 168.0, "median": 4.0, "step": 0.1},
+        "Time to CT": {
+            "min": 0.191388889797963,
+            "max": 71.7697222211282,
+            "median": 6.36416666640434,
+            "step": 0.1,
+        },
     },
     "Female": {
-        "Age": {"min": 0.0, "max": 100.0, "median": 60.0, "step": 1.0},
-        "NIHSS": {"min": 0.0, "max": 42.0, "median": 10.0, "step": 1.0},
-        "GCS": {"min": 3.0, "max": 15.0, "median": 13.0, "step": 1.0},
-        "Hematoma Volume": {"min": 0.0, "max": 200.0, "median": 15.0, "step": 0.1},
-        "Time to CT": {"min": 0.0, "max": 168.0, "median": 4.0, "step": 0.1},
-        "NLR": {"min": 0.0, "max": 100.0, "median": 5.0, "step": 0.1},
-        "AST": {"min": 0.0, "max": 1000.0, "median": 25.0, "step": 1.0},
+        "Age": {"min": 18.0, "max": 93.0, "median": 63.0, "step": 1.0},
+        "NIHSS": {"min": 0.0, "max": 40.0, "median": 10.0, "step": 1.0},
+        "GCS": {"min": 3.0, "max": 15.0, "median": 14.0, "step": 1.0},
+        "Hematoma Volume": {"min": 0.087, "max": 133.48, "median": 10.617, "step": 0.1},
+        "Time to CT": {
+            "min": 0.283333332510665,
+            "max": 71.835000000021,
+            "median": 4.94027777784504,
+            "step": 0.1,
+        },
+        "NLR": {"min": 0.536379018612521, "max": 95.3, "median": 6.72727272727273, "step": 0.1},
+        "AST": {"min": 10.0, "max": 288.0, "median": 26.0, "step": 1.0},
         "SAP": {"min": 0.0, "max": 1.0, "median": 0.0, "step": 1.0},
     },
 }
-
-
-def format_feature_label(feature: str) -> str:
-    labels = FEATURE_LABELS.get(feature, {"zh": "", "en": feature})
-    zh = labels.get("zh", "").strip()
-    en = labels.get("en", feature).strip()
-    return f"{zh} - {en}" if zh else en
 
 
 def _find_model_step_with_model_path(model: Any) -> tuple[str | None, Any]:
@@ -323,14 +340,20 @@ def render_sidebar(model_choice: str, config: dict[str, Any]) -> None:
     st.sidebar.markdown("---")
     st.sidebar.markdown("### Variable Definitions")
     for f in config["features"]:
-        st.sidebar.markdown(f"- **{format_feature_label(f)}**")
+        st.sidebar.markdown(f"- **{f}**: {FEATURE_DESCRIPTIONS.get(f, f)}")
 
 
 def main() -> None:
     st.title(APP_TITLE)
-    st.caption(APP_SUBTITLE)
+    st.caption(APP_SUBTITLE_EN)
+    st.caption(APP_SUBTITLE_ZH)
 
-    model_choice = st.radio("Sex", options=["Male", "Female"], horizontal=True)
+    model_choice = st.radio(
+        "Sex",
+        options=["Male", "Female"],
+        horizontal=True,
+        format_func=lambda x: SEX_LABELS.get(x, x),
+    )
     config = MODEL_CONFIG[model_choice]
     features = config["features"]
 
@@ -346,7 +369,7 @@ def main() -> None:
 
     render_sidebar(model_choice, config)
     st.subheader("Input Features")
-    st.write("Enter patient features below. The hints use built-in min/max ranges.")
+    st.write("Enter patient features below.")
 
     stats = {f: get_feature_stats(model_choice, f) for f in features}
     user_inputs: dict[str, float] = {}
@@ -356,13 +379,25 @@ def main() -> None:
         for idx, feature in enumerate(features):
             stat = stats[feature]
             with cols[idx % 2]:
-                user_inputs[feature] = st.number_input(
-                    label=format_feature_label(feature),
-                    value=float(stat["median"]),
-                    step=float(stat["step"]),
-                    format="%.4f",
-                    key=f"{model_choice}_{feature}",
-                )
+                label = f"{feature} ({FEATURE_DESCRIPTIONS.get(feature, feature)})"
+                if feature in BINARY_FEATURES:
+                    label = f"{label} 无：0/ 有：1（No: 0/ Yes : 1）"
+                if feature in BINARY_FEATURES:
+                    default_value = int(round(float(stat["median"])))
+                    user_inputs[feature] = st.selectbox(
+                        label=label,
+                        options=[0, 1],
+                        index=0 if default_value == 0 else 1,
+                        key=f"{model_choice}_{feature}",
+                    )
+                else:
+                    user_inputs[feature] = st.number_input(
+                        label=label,
+                        value=float(stat["median"]),
+                        step=float(stat["step"]),
+                        format="%.4f",
+                        key=f"{model_choice}_{feature}",
+                    )
 
         submitted = st.form_submit_button("Run Prediction", use_container_width=True)
 
@@ -413,3 +448,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
