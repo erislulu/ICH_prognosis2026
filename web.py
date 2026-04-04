@@ -453,8 +453,8 @@ def main() -> None:
     else:
         st.warning("Model does not expose `predict_proba`; only class prediction is shown.")
 
-    background_df = build_background_data(model_choice, features)
-    render_shap_force_plot(model, background_df, features, input_df)
+    # background_df = build_background_data(model_choice, features)
+    # render_shap_force_plot(model, background_df, features, input_df)
 
 
 if __name__ == "__main__":
